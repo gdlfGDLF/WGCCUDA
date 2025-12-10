@@ -45,5 +45,8 @@ private:
     void CaptureLoopThread();
     // CUDA Stream (用于 GPU 同步)
     cudaStream_t m_cudaStream = 0;
+
+
+    std::atomic<bool> m_running{ true };
 };
 

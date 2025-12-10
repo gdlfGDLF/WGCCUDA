@@ -1,6 +1,7 @@
 ﻿#include "WgcGetPic.h"
 #include"include.h"
-
+ID3D11Texture2D* GetD3D11TextureFromSurface(
+    winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DSurface const& surface);
 
 WgcGetPic::WgcGetPic()
 {
@@ -15,7 +16,12 @@ WgcGetPic::WgcGetPic()
 
 WgcGetPic::~WgcGetPic()
 {
-  
+    if (m_session) {
+        m_session.Close();
+    }
+    if (m_cudaStream) {
+        cudaStreamDestroy(m_cudaStream);
+    }
 }
 
 int WgcGetPic::InitDevice()
@@ -48,7 +54,7 @@ int WgcGetPic::InitDevice()
         winrt::check_hresult(CreateDirect3D11DeviceFromDXGIDevice(dxgiDevice.get(), inspectable.put()));
         winrtDevice = inspectable.as<winrt::Windows::Graphics::DirectX::Direct3D11::IDirect3DDevice>();
     }
- 
+    
     return 0;
 }
 
@@ -89,7 +95,7 @@ std::vector<FrameResource> WgcGetPic::InitFrameRes(int N,
         cudaError_t cuErr = cudaGraphicsD3D11RegisterResource(
             &resources[i].cudaResource,
             resources[i].d3d11Texture.get(),
-            cudaGraphicsRegisterFlagsNone
+            cudaGraphicsRegisterFlagsSurfaceLoadStore
         );
         if (cuErr != cudaSuccess) { /* 错误处理 */ }
 
@@ -118,7 +124,7 @@ void WgcGetPic::StartCaptureThread()
 void WgcGetPic::CaptureLoopThread()
 {
     // 循环条件，直到程序要求停止
-    while (true) // 实际中应使用一个 bool 标志 m_running
+    while (m_running) // 实际中应使用一个 bool 标志 m_running
     {
         // 1. 【CPU 阻塞】从队列借一个空闲资源（等待 state == 0）
         FrameResource* currentResource = m_resourceQueue->popEmptySlot();
@@ -139,12 +145,14 @@ void WgcGetPic::CaptureLoopThread()
         }
 
         // 3. 【GPU 内部拷贝】将 WGC 临时纹理复制到共享纹理
-        ID3D11Texture2D* sourceTexture = GetD3D11TextureFromSurface(frame.Surface());
+        winrt::com_ptr<ID3D11Texture2D> sourceTexture;
+        ID3D11Texture2D* rawSource = GetD3D11TextureFromSurface(frame.Surface());
+        sourceTexture.attach(rawSource);
 
         // 使用 D3D11 上下文执行 GPU 复制命令
         d3dContext->CopySubresourceRegion(
             currentResource->d3d11Texture.get(), 0, 0, 0, 0, // 目标：我们创建的共享纹理
-            sourceTexture, 0, NULL);                        // 源：WGC 临时纹理
+            sourceTexture.get(), 0, NULL);                        // 源：WGC 临时纹理
 
         frame.Close(); // 释放 WGC 临时帧
 

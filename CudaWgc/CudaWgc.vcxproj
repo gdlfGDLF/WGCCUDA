@@ -89,11 +89,13 @@
     <None Include="packages.config" />
   </ItemGroup>
   <ItemGroup>
+    <ClCompile Include="CudaProcess.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="SynchronizedResourceQueue.cpp" />
     <ClCompile Include="WgcGetPic.cpp" />
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="CudaProcess.h" />
     <ClInclude Include="include.h" />
     <ClInclude Include="SynchronizedResourceQueue.h" />
     <ClInclude Include="WgcGetPic.h" />

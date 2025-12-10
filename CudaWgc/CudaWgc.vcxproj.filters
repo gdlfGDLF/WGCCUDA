@@ -19,6 +19,7 @@
       <Filter>cpp文件</Filter>
     </ClCompile>
     <ClCompile Include="SynchronizedResourceQueue.cpp" />
+    <ClCompile Include="CudaProcess.cpp" />
   </ItemGroup>
   <ItemGroup>
     <CudaCompile Include="kernel.cu">
@@ -33,5 +34,9 @@
       <Filter>头文件</Filter>
     </ClInclude>
     <ClInclude Include="SynchronizedResourceQueue.h" />
+    <ClInclude Include="CudaProcess.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="packages.config" />
   </ItemGroup>
 </Project>

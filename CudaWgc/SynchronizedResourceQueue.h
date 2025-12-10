@@ -2,10 +2,13 @@
 #include"include.h"
 #include <mutex>
 
-
-
 class SynchronizedResourceQueue
 {
+    // 资源状态定义：
+    // 0: Empty (空闲，可供 WGC 写入)
+    // 1: Filling (WGC 正在写入/GPU 拷贝中)
+    // 2: Filled (写入完成，可供 CUDA 读取)
+    // 3: In Use (CUDA 正在处理中)
 public:
     // 构造函数：接受所有预创建的 FrameResource 实例
     SynchronizedResourceQueue(std::vector<FrameResource> resources);

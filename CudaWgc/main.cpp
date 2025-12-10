@@ -1,4 +1,6 @@
 ﻿#include"include.h"
+#include "WgcGetPic.h"
+#include "CudaProcess.h"
 /*
 // [WinRT 帮助结构] 用于访问 D3D 纹理的 COM 接口
 struct __declspec(uuid("A9B3D012-3DF2-4EE3-B8D1-8695F457D3C1"))
@@ -262,23 +264,37 @@ void RunDifferentialProcess(GraphicsResources& resources, winrt::Windows::Graphi
 // 模块 5: 主函数 (与你原代码相同)
 // ----------------------------------------------------
 */
+//winrt::Windows::Graphics::Capture::GraphicsCaptureItem CreatItem(HMONITOR hMonitor);
+//int main()
+//{
+//    HMONITOR hMonitor = MonitorFromPoint({ 0, 0 }, MONITOR_DEFAULTTOPRIMARY);
+//    winrt::Windows::Graphics::Capture::GraphicsCaptureItem captureItem = CreatItem(hMonitor);
+//    WgcGetPic start;
+//    start.InitDevice();
+//    std::vector<FrameResource> initialized_resources = start.InitFrameRes(4, captureItem);
+//    SynchronizedResourceQueue resourceQueue(std::move(initialized_resources));
+//    WgcGetPic pic(resourceQueue);
+//
+//    int width = captureItem.Size().Width;
+//    int height = captureItem.Size().Height;
+//
+//    CudaProcess consumer(&resourceQueue, width, height);
+//
+//    return 0;
+//}
+//
+//winrt::Windows::Graphics::Capture::GraphicsCaptureItem CreatItem(HMONITOR hMonitor)
+//{
+//    const auto activationFactory = winrt::get_activation_factory<winrt::Windows::Graphics::Capture::GraphicsCaptureItem>();
+//    auto interopFactory = activationFactory.as<IGraphicsCaptureItemInterop>();
+//    winrt::Windows::Graphics::Capture::GraphicsCaptureItem captureItem = { nullptr };
+//    winrt::check_hresult(interopFactory->CreateForMonitor(hMonitor, winrt::guid_of<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>(),
+//    reinterpret_cast<void**>(winrt::put_abi(captureItem))));
+//    return captureItem;
+//}
+
 int main()
 {
-    POINT pt = { 0, 0 };
-    HMONITOR hMonitor = MonitorFromPoint(pt, MONITOR_DEFAULTTOPRIMARY);
-    const auto activationFactory = winrt::get_activation_factory<winrt::Windows::Graphics::Capture::GraphicsCaptureItem>();
-    auto interopFactory = activationFactory.as<IGraphicsCaptureItemInterop>();
-    winrt::Windows::Graphics::Capture::GraphicsCaptureItem captureItem = { nullptr };
-    winrt::check_hresult(interopFactory->CreateForMonitor(hMonitor, winrt::guid_of<ABI::Windows::Graphics::Capture::IGraphicsCaptureItem>(),
-    reinterpret_cast<void**>(winrt::put_abi(captureItem))));
 
-
-    
-
-    WgcGetPic start;
-    std::vector<FrameResource> initialized_resources = start.InitFrameRes(4, );
-    SynchronizedResourceQueue resourceQueue(std::move(initialized_resources));
-    WgcGetPic pic(resourceQueue);
-
-    return 0;
+    return 1;
 }
