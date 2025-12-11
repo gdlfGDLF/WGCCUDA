@@ -1,17 +1,25 @@
 #pragma once
 #include"include.h"
 #include "SynchronizedResourceQueue.h"
-#include <cuda.h>
+
 class CudaProcess
 {
 public:
-    CudaProcess(SynchronizedResourceQueue& queue, int wight, int height);
+    CudaProcess() {};
+    
 	
 	~CudaProcess();
 
+    void InitCuda(int weight, int height);
+
     void InitCuda();
-
-
+    //调用.cu开始计算
+    void CudaLoopThread();
+    void ProcessDiff(cudaArray_t currentFrameArray);
+    void SetQuene(std::shared_ptr<SynchronizedResourceQueue> quene) { std::cout << "CUDASetQuene:" << quene.get() << std::endl; m_resourceQueue = quene; };
+    void Cleanup();
+    void CudaStart();
+    void Cudastop();
 
 private:
     int m_width = 0;
@@ -25,7 +33,7 @@ private:
     int* m_dirtyCounter = nullptr;  // 存变化数量的显存指针
 
     // 队列引用
-    SynchronizedResourceQueue* m_resourceQueue;
+    std::shared_ptr<SynchronizedResourceQueue> m_resourceQueue;
 
     // 消费者线程使用的 CUDA Stream
     cudaStream_t m_cudaProcessStream = nullptr;
@@ -37,5 +45,10 @@ private:
     FrameResource* m_lastFrame = nullptr;
 
     cudaStream_t m_cudaStream = 0;
+
+    int* m_hostDirtyTileList = nullptr;
+    int* m_hostDirtyCounter = nullptr;
+    std::thread m_thread;
+    std::atomic<bool> m_running{ true };
 };
 

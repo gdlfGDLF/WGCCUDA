@@ -1,6 +1,7 @@
 #pragma once
 #include"include.h"
 #include <mutex>
+#include <vector>
 
 class SynchronizedResourceQueue
 {
@@ -23,9 +24,11 @@ public:
 
     // --- 消费者 (CUDA 线程) 接口（后续实现） ---
     FrameResource* popFilledSlot();
-    void pushEmptySlot(FrameResource* res);
+    FrameResource* pushEmptySlot(FrameResource* res);
 
+    void Shutdown();
 private:
+    bool m_active = true;
     std::vector<FrameResource> resources_; // 存储所有 FrameResource 
     std::mutex mutex_;                   // 互斥锁：保护对 resources_ 的访问
     std::condition_variable empty_cond_;  // 条件变量：WGC 线程等待空闲资源时使用

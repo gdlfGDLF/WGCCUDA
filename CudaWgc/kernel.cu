@@ -1,79 +1,94 @@
-﻿#include "cuda_runtime.h"
-#include "device_launch_parameters.h"
+﻿#include <cuda_runtime.h>
+#include <device_launch_parameters.h>
 #include "cuda_d3d11_interop.h" 
-#include <cstring> // For memset
+#include <cstring> 
 
-// 辅助函数：将 cudaArray_t 转换为 cudaSurfaceObject_t
-// Surface Object 才是 Kernel 内部用于读写的句柄
-__host__ cudaSurfaceObject_t ArrayToSurface(cudaArray_t d_array) {
-    cudaResourceDesc resDesc;
-    memset(&resDesc, 0, sizeof(resDesc));
-    resDesc.resType = cudaResourceTypeArray;
-    resDesc.res.array.array = d_array;
+constexpr auto BLOCK_SIZE = 32;
 
-    cudaSurfaceObject_t surface;
-    cudaCreateSurfaceObject(&surface, &resDesc);
-    return surface;
-}
-
-// ----------------------------------------------------
-// 1. 设备函数 (Kernel)
-// ----------------------------------------------------
-// Kernel 接收三个 Surface Object：Frame A (输入), Frame B (输入), Diff (输出)
-__global__ void DifferentialKernel(cudaSurfaceObject_t surfA, cudaSurfaceObject_t surfB, cudaSurfaceObject_t surfDiff, int width, int height) {
-
+extern "C" void LaunchDiffKernel_Wrapper(
+    cudaTextureObject_t currentTex,
+    cudaTextureObject_t prevTex,
+    int width, int height,
+    int* d_dirtyTileList,
+    int* d_dirtyCounter,
+    cudaStream_t stream
+);
+__global__ void checkDiffKernel_Texture(
+    cudaTextureObject_t currentTex, // 当前帧 (通过纹理读取)
+    cudaTextureObject_t prevTex,    // 上一帧 (通过纹理读取)
+    int width, int height,          // 图像尺寸
+    int* d_dirtyTileList,           // [输出] 变化块的 ID 列表
+    int* d_dirtyCounter,            // [输出] 变化块计数器
+    int gridWidth                   // 网格宽度 (一行有多少个块)
+) {
+    // 1. 计算像素坐标
     int x = blockIdx.x * blockDim.x + threadIdx.x;
     int y = blockIdx.y * blockDim.y + threadIdx.y;
 
+    // 2. 共享内存标志位 (整个 Block 共享一个 bool)
+    __shared__ int s_isBlockDirty;
+
+    // 线程 0 初始化标志位
+    if (threadIdx.x == 0 && threadIdx.y == 0) {
+        s_isBlockDirty = 0;
+    }
+    __syncthreads();
+
+    // 3. 对比逻辑
     if (x < width && y < height) {
+        // 【修改点 1】读取类型改为 uchar4
+        uchar4 curr = tex2D<uchar4>(currentTex, x, y);
+        uchar4 prev = tex2D<uchar4>(prevTex, x, y);
 
-        uchar4 pixelA, pixelB;
+        // 【修改点 2】计算 RGB 差异之和 (忽略 Alpha)
+        int diff = abs((int)curr.x - (int)prev.x) +
+            abs((int)curr.y - (int)prev.y) +
+            abs((int)curr.z - (int)prev.z);
 
-        // 1. 从 Surface A 和 B 读取像素 (B8G8R8A8 映射到 uchar4 {B, G, R, A})
-        // surf2Dread 的 X 坐标必须是字节偏移，所以要乘以 sizeof(uchar4) (即 4)
-        surf2Dread(&pixelA, surfA, x * sizeof(uchar4), y);
-        surf2Dread(&pixelB, surfB, x * sizeof(uchar4), y);
+        // 【修改点 3】阈值稍微调高 (比如 15-30)，因为是 3 个通道累加
+        if (diff > 20) {
+            s_isBlockDirty = 1;
+        }
+    }
 
-        // 2. 计算差分 (逐通道绝对差值)
-        uchar4 diff_pixel;
+    // 等待 Block 内所有线程判断完毕
+    __syncthreads();
 
-        // 计算绝对差值并放大，以便更容易看到变化 (例如乘以 5)
-        diff_pixel.x = abs((int)pixelA.x - (int)pixelB.x) * 5; // Blue
-        diff_pixel.y = abs((int)pixelA.y - (int)pixelB.y) * 5; // Green
-        diff_pixel.z = abs((int)pixelA.z - (int)pixelB.z) * 5; // Red
+    // 4. 写入结果 (仅由线程 0 执行，减少原子竞争)
+    if (threadIdx.x == 0 && threadIdx.y == 0) {
+        if (s_isBlockDirty == 1) {
+            // 原子加，获取写入位置
+            int idx = atomicAdd(d_dirtyCounter, 1);
 
-        // 保持不透明
-        diff_pixel.w = 255; // Alpha
+            // 计算当前 Block 的唯一 ID (例如: y * gridWidth + x)
+            // 这样 CPU 拿到 ID 就能算出矩形坐标
+            int blockId = blockIdx.y * gridWidth + blockIdx.x;
 
-        // 3. 写入差分结果到 Surface Diff
-        surf2Dwrite(diff_pixel, surfDiff, x * sizeof(uchar4), y);
+            d_dirtyTileList[idx] = blockId;
+        }
     }
 }
+void LaunchDiffKernel_Wrapper(
+    cudaTextureObject_t currentTex,
+    cudaTextureObject_t prevTex,
+    int width, int height,
+    int* d_dirtyTileList,
+    int* d_dirtyCounter,
+    cudaStream_t stream
+) {
+    dim3 blockSize(32, 32);
+    dim3 gridSize((width + 31) / 32, (height + 31) / 32);
+    int gridWidth = gridSize.x;
+
+    checkDiffKernel_Texture <<<gridSize, blockSize, 0, stream>>> (
+        currentTex,
+        prevTex,
+        width,
+        height,
+        d_dirtyTileList,
+        d_dirtyCounter,
+        gridWidth
+        );
 
 
-// ----------------------------------------------------
-// 2. 主机函数 (封装 Kernel 启动)
-// ----------------------------------------------------
-extern "C" cudaError_t LaunchDifferentialKernel(cudaArray_t d_arrayA, cudaArray_t d_arrayB, cudaArray_t d_arrayDiff, int width, int height)
-{
-    // 1. 从 cudaArray_t 创建 Surface Objects
-    cudaSurfaceObject_t surfA = ArrayToSurface(d_arrayA);
-    cudaSurfaceObject_t surfB = ArrayToSurface(d_arrayB);
-    cudaSurfaceObject_t surfDiff = ArrayToSurface(d_arrayDiff);
-
-    // 2. 配置启动
-    const int BLOCK_SIZE_X = 16;
-    const int BLOCK_SIZE_Y = 16;
-    dim3 threads(BLOCK_SIZE_X, BLOCK_SIZE_Y);
-    dim3 blocks((width + BLOCK_SIZE_X - 1) / BLOCK_SIZE_X, (height + BLOCK_SIZE_Y - 1) / BLOCK_SIZE_Y);
-
-    // 3. 启动 Kernel
-    DifferentialKernel << <blocks, threads >> > (surfA, surfB, surfDiff, width, height);
-
-    // 4. 清理 Surface Objects (注意：不能清理 cudaArray_t，因为它仍被 D3D 资源持有)
-    cudaDestroySurfaceObject(surfA);
-    cudaDestroySurfaceObject(surfB);
-    cudaDestroySurfaceObject(surfDiff);
-
-    return cudaGetLastError();
 }

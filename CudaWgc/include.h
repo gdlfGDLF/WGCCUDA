@@ -12,6 +12,7 @@
 #include <cuda_runtime.h>
 #include <cuda_d3d11_interop.h> // 必须包含
 
+
 // 链接必要的库
 #pragma comment(lib,"Dwmapi.lib")
 #pragma comment(lib,"windowsapp.lib")
@@ -34,6 +35,8 @@ struct FrameResource
     // CUDA 事件：用于 GPU 侧同步。
     // WGC 写入完成后记录，CUDA Kernel 启动前等待。
     cudaEvent_t writeCompleteEvent = nullptr;
+
+    winrt::Windows::Graphics::Capture::Direct3D11CaptureFrame wgcFrame = nullptr;
 
     // 资源状态标志 (Host 侧 CPU 使用，确保线程安全)
     // 0: Empty (空闲/可写), 1: Filled (已满/可读), 2: In Use (计算中)

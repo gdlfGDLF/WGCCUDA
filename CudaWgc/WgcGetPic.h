@@ -19,16 +19,16 @@ class WgcGetPic
 {
 public:
 	WgcGetPic();
-    WgcGetPic(SynchronizedResourceQueue& queue)
-        : m_resourceQueue(&queue) {
-    };
+
 	~WgcGetPic();
 	//初始化D3D设备
 	int InitDevice();
     std::vector<FrameResource> InitFrameRes(int N,
         const winrt::Windows::Graphics::Capture::GraphicsCaptureItem& captureItem);
+    void SetQuene(std::shared_ptr<SynchronizedResourceQueue> quene) { std::cout<<"WgcSetQuene:"<< quene.get() << std::endl; m_resourceQueue = quene; };
+    void Cleanup();
     void StartCaptureThread();
-
+    void StopCapture();
 
 
 private:
@@ -41,7 +41,7 @@ private:
     // 捕获会话：控制采集的开始和停止，需要绑定捕获项和帧池。
     winrt::Windows::Graphics::Capture::GraphicsCaptureSession m_session{ nullptr };
     std::thread m_captureThread;
-    SynchronizedResourceQueue* m_resourceQueue;
+    std::shared_ptr<SynchronizedResourceQueue>m_resourceQueue;
     void CaptureLoopThread();
     // CUDA Stream (用于 GPU 同步)
     cudaStream_t m_cudaStream = 0;
